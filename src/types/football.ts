@@ -1,3 +1,14 @@
+export type CompetitionCategory = 'uefa' | 'top_league' | 'sub_league' | 'domestic_cup';
+
+export interface CompetitionOption {
+  code: string;
+  label: string;
+  shortLabel: string;
+  country: string;
+  category: CompetitionCategory;
+  tier?: number;
+}
+
 export interface UpcomingFixtureTeam {
   display_name: string;
   short_name: string;
@@ -11,7 +22,9 @@ export interface UpcomingFixture {
   league_code: string;
   league_name: string;
   country: string;
+  category?: CompetitionCategory;
   is_european?: boolean;
+  is_cup?: boolean;
   kickoff_utc: string;
   status: 'scheduled' | 'live' | 'completed';
   status_detail: string;
@@ -145,16 +158,20 @@ export interface RivalryProfile {
   };
 }
 
+export interface PredictionMatchup {
+  home_team: string;
+  away_team: string;
+  home_league: string;
+  away_league: string;
+  competition?: string | null;
+  cross_league: boolean;
+  is_cup?: boolean;
+  is_domestic_cup?: boolean;
+  as_of: string;
+}
+
 export interface PredictionResponse {
-  matchup: {
-    home_team: string;
-    away_team: string;
-    home_league: string;
-    away_league: string;
-    competition?: string | null;
-    cross_league: boolean;
-    as_of: string;
-  };
+  matchup: PredictionMatchup;
   data_scope: {
     last_n_per_team: number;
     home_recent_matches: number;
@@ -285,6 +302,10 @@ export interface SelectedMatchContext {
   leagueCode?: string;
   competitionCode?: string;
   leagueName?: string;
+  category?: CompetitionCategory;
+  isCup?: boolean;
+  isDomesticCup?: boolean;
+  unmatchedTeams?: string[];
   kickoffUtc?: string;
   venue?: string | null;
   lastN?: number;
@@ -301,7 +322,9 @@ export interface DailyTopPickItem {
   league_code: string;
   league_name: string;
   country: string;
+  category?: CompetitionCategory;
   is_european: boolean;
+  is_cup?: boolean;
   kickoff_utc: string;
   venue: string | null;
   home_team: {

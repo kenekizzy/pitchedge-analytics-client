@@ -1,9 +1,15 @@
 'use client';
 
-import { ArrowLeftRight, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Sparkles, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getTeams } from '@/lib/api';
-import { DOMESTIC_LEAGUE_CATALOG, getLeagueMeta } from '@/lib/leagues';
+import {
+  DOMESTIC_CUP_CATALOG,
+  getLeagueMeta,
+  SUB_LEAGUE_CATALOG,
+  TOP_LEAGUE_CATALOG,
+  UEFA_COMPETITION_CATALOG,
+} from '@/lib/leagues';
 import { SelectedMatchContext, TeamDirectoryEntry } from '@/types/football';
 
 interface CustomMatchupPickerProps {
@@ -16,6 +22,7 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
   const [leagueFilter, setLeagueFilter] = useState('ALL');
   const [homeTeam, setHomeTeam] = useState('');
   const [awayTeam, setAwayTeam] = useState('');
+  const [competition, setCompetition] = useState('');
   const [lastN, setLastN] = useState(40);
   const [showCoachOverride, setShowCoachOverride] = useState(false);
   const [homeCoach, setHomeCoach] = useState('');
@@ -54,6 +61,20 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
     );
   }, [teams, leagueFilter]);
 
+  const homeTeamOptions = useMemo(() => {
+    if (!homeTeam || filteredTeams.some((t) => t.team === homeTeam)) return filteredTeams;
+    const selected = teams.find((t) => t.team === homeTeam);
+    return selected ? [selected, ...filteredTeams] : filteredTeams;
+  }, [filteredTeams, homeTeam, teams]);
+
+  const awayTeamOptions = useMemo(() => {
+    if (!awayTeam || filteredTeams.some((t) => t.team === awayTeam)) return filteredTeams;
+    const selected = teams.find((t) => t.team === awayTeam);
+    return selected ? [selected, ...filteredTeams] : filteredTeams;
+  }, [filteredTeams, awayTeam, teams]);
+
+  const selectedCupMeta = competition ? getLeagueMeta(competition) : null;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!homeTeam || !awayTeam || homeTeam === awayTeam) return;
@@ -69,14 +90,29 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
     const hasCoachRec =
       coachHomeWins.trim() !== '' || coachDraws.trim() !== '' || coachAwayWins.trim() !== '';
 
+    const isCup = Boolean(competition);
+    const compMeta = competition ? getLeagueMeta(competition) : null;
+
     onPredict(
       {
         homeDbName: homeTeam,
         awayDbName: awayTeam,
         homeDisplayName: homeTeam,
         awayDisplayName: awayTeam,
-        leagueCode: sameLeague,
-        leagueName: sameLeague ? getLeagueMeta(sameLeague).label : 'Cross-League Matchup',
+        leagueCode: isCup ? undefined : sameLeague,
+        competitionCode: isCup ? competition : undefined,
+        leagueName: compMeta
+          ? compMeta.label
+          : sameLeague
+            ? getLeagueMeta(sameLeague).label
+            : 'Cross-League Matchup',
+        category: compMeta
+          ? compMeta.category
+          : sameLeague
+            ? getLeagueMeta(sameLeague).category
+            : undefined,
+        isCup,
+        isDomesticCup: compMeta?.category === 'domestic_cup',
         lastN,
         homeCoach: homeCoach.trim() || undefined,
         awayCoach: awayCoach.trim() || undefined,
@@ -84,7 +120,7 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
         coachH2hDraws: hasCoachRec ? toOptInt(coachDraws) ?? 0 : undefined,
         coachH2hAwayWins: hasCoachRec ? toOptInt(coachAwayWins) ?? 0 : undefined,
       },
-      `custom:${homeTeam}:${awayTeam}:${lastN}:${coachHomeWins}-${coachDraws}-${coachAwayWins}`,
+      `custom:${homeTeam}:${awayTeam}:${competition || 'league'}:${lastN}:${coachHomeWins}-${coachDraws}-${coachAwayWins}`,
     );
   };
 
@@ -101,7 +137,8 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
       <div>
         <h2 className="text-base font-bold text-white">Compare Any Two Teams</h2>
         <p className="mt-0.5 text-xs text-slate-400">
-          Select any Home vs Away team from the Top 10 UEFA database (same-league or cross-league).
+          Select any Home vs Away team across all 17 domestic leagues (Top 10 + 7 Sub-Leagues),
+          same-tier or cross-tier, with optional cup mode.
         </p>
       </div>
 
@@ -120,12 +157,21 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
           onChange={(e) => setLeagueFilter(e.target.value)}
           className="w-full rounded-xl bg-pitch-950 px-3 py-2 text-sm text-slate-100 ring-1 ring-slate-800 focus:outline-none focus:ring-emerald-500/50"
         >
-          <option value="ALL">All Top 10 UEFA Leagues ({teams.length} teams)</option>
-          {DOMESTIC_LEAGUE_CATALOG.map((lg) => (
-            <option key={lg.code} value={lg.code}>
-              {lg.country} — {lg.label}
-            </option>
-          ))}
+          <option value="ALL">All 17 Domestic Leagues ({teams.length} teams)</option>
+          <optgroup label="Top 10 Leagues">
+            {TOP_LEAGUE_CATALOG.map((lg) => (
+              <option key={lg.code} value={lg.code}>
+                [{lg.code}] {lg.country} — {lg.label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Sub-Leagues (Tiers 2–4)">
+            {SUB_LEAGUE_CATALOG.map((lg) => (
+              <option key={lg.code} value={lg.code}>
+                [{lg.code}] {lg.country} — {lg.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </div>
 
@@ -139,7 +185,7 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
             className="w-full rounded-xl bg-pitch-950 px-3 py-2.5 text-sm text-slate-100 ring-1 ring-slate-800 focus:outline-none focus:ring-emerald-500/50"
           >
             <option value="">Select home team...</option>
-            {filteredTeams.map((t) => (
+            {homeTeamOptions.map((t) => (
               <option key={`${t.league_code}-${t.team}`} value={t.team}>
                 [{t.league_code}] {t.team}
               </option>
@@ -168,13 +214,47 @@ export function CustomMatchupPicker({ onPredict }: CustomMatchupPickerProps) {
             className="w-full rounded-xl bg-pitch-950 px-3 py-2.5 text-sm text-slate-100 ring-1 ring-slate-800 focus:outline-none focus:ring-emerald-500/50"
           >
             <option value="">Select away team...</option>
-            {filteredTeams.map((t) => (
+            {awayTeamOptions.map((t) => (
               <option key={`${t.league_code}-${t.team}`} value={t.team}>
                 [{t.league_code}] {t.team}
               </option>
             ))}
           </select>
         </div>
+      </div>
+
+      {/* Optional Cup Competition Selector */}
+      <div>
+        <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-400">
+          <Trophy className="h-3.5 w-3.5 text-amber-400" />
+          Competition Context (Optional)
+        </label>
+        <select
+          value={competition}
+          onChange={(e) => setCompetition(e.target.value)}
+          className="w-full rounded-xl bg-pitch-950 px-3 py-2 text-sm text-slate-100 ring-1 ring-slate-800 focus:outline-none focus:ring-amber-500/50"
+        >
+          <option value="">Domestic League / Auto Cross-Tier</option>
+          <optgroup label="Domestic Cups">
+            {DOMESTIC_CUP_CATALOG.map((cup) => (
+              <option key={cup.code} value={cup.code}>
+                {cup.country} — {cup.label} ({cup.code})
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="UEFA Club Competitions">
+            {UEFA_COMPETITION_CATALOG.map((cup) => (
+              <option key={cup.code} value={cup.code}>
+                UEFA — {cup.label} ({cup.code})
+              </option>
+            ))}
+          </optgroup>
+        </select>
+        {selectedCupMeta?.category === 'domestic_cup' && (
+          <p className="mt-1.5 text-[11px] text-amber-300/90">
+            Domestic Cup mode: 90-min regulation time &amp; mild squad-rotation adjustment applied.
+          </p>
+        )}
       </div>
 
       <div>

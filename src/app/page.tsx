@@ -10,6 +10,12 @@ import { LeagueFilterBar } from '@/components/LeagueFilterBar';
 import { PredictionDashboard } from '@/components/PredictionDashboard';
 import { getHeadToHead, getHealth, getPrediction, getUpcomingFixtures } from '@/lib/api';
 import {
+  CategoryFilterValue,
+  getLeagueMeta,
+  resolveCompetitionCategory,
+} from '@/lib/leagues';
+import {
+  CompetitionCategory,
   H2HResponse,
   HealthResponse,
   PredictionResponse,
@@ -26,6 +32,7 @@ export default function HomePage() {
   const [allFixtures, setAllFixtures] = useState<UpcomingFixture[]>([]);
   const [fixturesLoading, setFixturesLoading] = useState(true);
   const [fixturesError, setFixturesError] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<CategoryFilterValue>('ALL');
   const [selectedLeague, setSelectedLeague] = useState('ALL');
   const [days, setDays] = useState(10);
   const [searchQuery, setSearchQuery] = useState('');
@@ -72,6 +79,25 @@ export default function HomePage() {
     void loadFixtures(days, false);
   }, [days, loadFixtures]);
 
+  const handleSelectCategory = useCallback((cat: CategoryFilterValue) => {
+    setSelectedCategory(cat);
+    setSelectedLeague('ALL');
+  }, []);
+
+  const countsByCategory = useMemo(() => {
+    const counts: Record<CompetitionCategory, number> = {
+      uefa: 0,
+      top_league: 0,
+      sub_league: 0,
+      domestic_cup: 0,
+    };
+    for (const f of allFixtures) {
+      const cat = resolveCompetitionCategory(f);
+      counts[cat] = (counts[cat] ?? 0) + 1;
+    }
+    return counts;
+  }, [allFixtures]);
+
   const countsByLeague = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const f of allFixtures) {
@@ -83,17 +109,23 @@ export default function HomePage() {
   const visibleFixtures = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allFixtures.filter((f) => {
+      const cat = resolveCompetitionCategory(f);
+      if (selectedCategory !== 'ALL' && cat !== selectedCategory) return false;
       if (selectedLeague !== 'ALL' && f.league_code !== selectedLeague) return false;
       if (!q) return true;
+      const meta = getLeagueMeta(f.league_code);
       return (
         f.home_team.display_name.toLowerCase().includes(q) ||
         f.away_team.display_name.toLowerCase().includes(q) ||
         f.home_team.db_name.toLowerCase().includes(q) ||
         f.away_team.db_name.toLowerCase().includes(q) ||
+        f.league_name.toLowerCase().includes(q) ||
+        meta.label.toLowerCase().includes(q) ||
+        meta.shortLabel.toLowerCase().includes(q) ||
         (f.venue ?? '').toLowerCase().includes(q)
       );
     });
-  }, [allFixtures, selectedLeague, searchQuery]);
+  }, [allFixtures, selectedCategory, selectedLeague, searchQuery]);
 
   const handleModeChange = useCallback((nextMode: AppMode) => {
     setMode(nextMode);
@@ -105,8 +137,6 @@ export default function HomePage() {
 
   const handleSelectMatch = useCallback((ctx: SelectedMatchContext, key: string) => {
     predAbortRef.current?.abort();
-    const controller = new AbortController();
-    predAbortRef.current = controller;
 
     setSelectedKey(key);
     setSelectedMatch(ctx);
@@ -114,18 +144,34 @@ export default function HomePage() {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+
+    // If one or both teams are unmatched in Supabase (e.g. lower-tier early-round cup club),
+    // show an informative "No DB history" state instead of firing a 404 request to /predictions.
+    if (ctx.unmatchedTeams && ctx.unmatchedTeams.length > 0) {
+      setPredLoading(false);
+      setPredError(null);
+      setPrediction(null);
+      setH2h(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    predAbortRef.current = controller;
+
     setPredLoading(true);
     setPredError(null);
     setPrediction(null);
     setH2h(null);
+
+    const isCup = Boolean(ctx.isCup || ctx.competitionCode);
 
     Promise.all([
       getPrediction(
         {
           homeTeam: ctx.homeDbName,
           awayTeam: ctx.awayDbName,
-          league: ctx.leagueCode,
-          competition: ctx.competitionCode,
+          league: isCup ? undefined : ctx.leagueCode,
+          competition: isCup ? ctx.competitionCode || ctx.leagueCode : undefined,
           lastN: ctx.lastN ?? 40,
           espnEventId: ctx.espnEventId,
           kickoffUtc: ctx.kickoffUtc,
@@ -171,7 +217,7 @@ export default function HomePage() {
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 md:pb-6">
-        <div className="grid gap-5 lg:grid-cols-[400px_1fr] lg:gap-6 xl:grid-cols-[430px_1fr]">
+        <div className="grid gap-5 lg:grid-cols-[410px_1fr] lg:gap-6 xl:grid-cols-[440px_1fr]">
           {/* Browse Pane (hidden on mobile when inspecting a match prediction) */}
           <aside
             className={`space-y-4 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:pr-1 ${
@@ -181,12 +227,15 @@ export default function HomePage() {
             {mode === 'upcoming' ? (
               <>
                 <LeagueFilterBar
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={handleSelectCategory}
                   selectedLeague={selectedLeague}
                   onSelectLeague={setSelectedLeague}
                   days={days}
                   onDaysChange={setDays}
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
+                  countsByCategory={countsByCategory}
                   countsByLeague={countsByLeague}
                   totalCount={allFixtures.length}
                   loading={fixturesLoading}
@@ -234,6 +283,7 @@ export default function HomePage() {
               h2h={h2h}
               loading={predLoading}
               error={predError}
+              onOpenCustomMatchup={() => handleModeChange('custom')}
             />
           </section>
         </div>

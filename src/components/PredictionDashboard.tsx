@@ -7,11 +7,16 @@ import {
   Flag,
   Flame,
   Gauge,
+  Info,
+  Loader2,
   MapPin,
   ShieldAlert,
+  SlidersHorizontal,
   Target,
+  Trophy,
 } from 'lucide-react';
-import { getLeagueMeta } from '@/lib/leagues';
+import { getLeagueMeta, isCupCompetition } from '@/lib/leagues';
+import { useSlowLoading } from '@/lib/useSlowLoading';
 import {
   H2HResponse,
   PredictionResponse,
@@ -28,6 +33,7 @@ interface PredictionDashboardProps {
   h2h: H2HResponse | null;
   loading: boolean;
   error: string | null;
+  onOpenCustomMatchup?: () => void;
 }
 
 export function PredictionDashboard({
@@ -36,7 +42,9 @@ export function PredictionDashboard({
   h2h,
   loading,
   error,
+  onOpenCustomMatchup,
 }: PredictionDashboardProps) {
+  const isSlowLoading = useSlowLoading(loading, 4000);
 
   if (!selected) {
     return (
@@ -50,10 +58,74 @@ export function PredictionDashboard({
         </div>
         <h2 className="mt-4 text-lg font-bold text-white">Select a Match to Predict</h2>
         <p className="mt-1.5 max-w-md text-sm text-slate-400">
-          Click any upcoming UEFA or Top 10 league fixture on the left—or switch to{' '}
-          <strong className="text-slate-200">Custom Matchup</strong>—to run real-time Dixon-Coles &amp;
-          Negative Binomial probabilities across all 7 market families.
+          Click any upcoming UEFA, Top 10, Sub-League, or Domestic Cup fixture on the left—or switch
+          to <strong className="text-slate-200">Custom Matchup</strong>—to run real-time Dixon-Coles
+          &amp; Negative Binomial probabilities across all 7 market families.
         </p>
+      </div>
+    );
+  }
+
+  // Unmatched fixture (e.g. early-round domestic cup opponent not stored in Supabase)
+  if (selected.unmatchedTeams && selected.unmatchedTeams.length > 0) {
+    const compMeta = getLeagueMeta(selected.competitionCode || selected.leagueCode || '');
+    const isDomesticCup = selected.isDomesticCup || compMeta.category === 'domestic_cup';
+
+    return (
+      <div className="overflow-hidden rounded-3xl border border-amber-500/30 bg-pitch-900/90 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${compMeta.badgeClass}`}
+          >
+            {isDomesticCup && <Trophy className="h-3.5 w-3.5 text-amber-300" />}
+            {compMeta.country} • {compMeta.label}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+            <Info className="h-3.5 w-3.5 text-amber-400" />
+            No DB history
+          </span>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-4 rounded-2xl bg-pitch-950/80 p-5 ring-1 ring-slate-800/80">
+          <div className="flex items-center gap-2.5">
+            <TeamBadge name={selected.homeDisplayName} logoUrl={selected.homeLogo} size="md" />
+            <span className="text-base font-bold text-white">{selected.homeDisplayName}</span>
+          </div>
+          <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-bold text-slate-400">
+            VS
+          </span>
+          <div className="flex items-center gap-2.5">
+            <TeamBadge name={selected.awayDisplayName} logoUrl={selected.awayLogo} size="md" />
+            <span className="text-base font-bold text-white">{selected.awayDisplayName}</span>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-100">
+          <div className="font-semibold text-amber-200">
+            {isDomesticCup
+              ? 'Lower-tier opponent — no DB history'
+              : 'Historical league data unavailable'}
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-amber-200/85">
+            <strong>{selected.unmatchedTeams.join(' & ')}</strong>{' '}
+            {selected.unmatchedTeams.length > 1 ? 'are' : 'is'} not currently stored in the
+            17-league historical database (Top 10 European leagues + 7 Big-5/EFL sub-leagues), so
+            Dixon-Coles &amp; Negative Binomial probabilities cannot be computed for this tie.
+          </p>
+        </div>
+
+        {onOpenCustomMatchup && (
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={onOpenCustomMatchup}
+              className="inline-flex items-center gap-2 rounded-xl bg-pitch-950 px-3.5 py-2 text-xs font-semibold text-emerald-300 ring-1 ring-slate-800 transition hover:bg-slate-800 hover:text-emerald-200"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Try Custom Matchup
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -69,12 +141,20 @@ export function PredictionDashboard({
               className="h-full w-full scale-125 animate-pulse object-cover"
             />
           </div>
-          <div className="text-xs text-slate-300">
-            Running real-time models for{' '}
-            <strong className="text-white">
-              {selected.homeDisplayName} vs {selected.awayDisplayName}
-            </strong>
-            ...
+          <div className="min-w-0 flex-1 text-xs text-slate-300">
+            <div>
+              Running real-time models for{' '}
+              <strong className="text-white">
+                {selected.homeDisplayName} vs {selected.awayDisplayName}
+              </strong>
+              ...
+            </div>
+            {isSlowLoading && (
+              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-amber-300">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>Waking prediction server — first request after sleep may take ~30s</span>
+              </div>
+            )}
           </div>
         </div>
         <div className="h-44 animate-pulse rounded-3xl bg-pitch-900/80 ring-1 ring-slate-800" />
@@ -108,8 +188,22 @@ export function PredictionDashboard({
 
   if (!prediction) return null;
 
-  const compCode = selected.competitionCode || prediction.matchup.competition;
+  const compCode = selected.competitionCode || prediction.matchup.competition || undefined;
   const leagueMeta = getLeagueMeta(compCode || prediction.matchup.home_league);
+  const isCup = Boolean(
+    prediction.matchup.is_cup ??
+      selected.isCup ??
+      (compCode ? isCupCompetition(compCode) : false),
+  );
+  const isDomesticCup = Boolean(
+    prediction.matchup.is_domestic_cup ??
+      selected.isDomesticCup ??
+      leagueMeta.category === 'domestic_cup',
+  );
+  const homeLeagueMeta = getLeagueMeta(prediction.matchup.home_league);
+  const awayLeagueMeta = getLeagueMeta(prediction.matchup.away_league);
+  const showTeamTierBadges =
+    prediction.matchup.cross_league || isCup || leagueMeta.category === 'sub_league';
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -117,14 +211,26 @@ export function PredictionDashboard({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold sm:text-xs ${leagueMeta.badgeClass}`}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold sm:text-xs ${leagueMeta.badgeClass}`}
             >
-              {leagueMeta.isEuropean
-                ? `${leagueMeta.country} • ${leagueMeta.label} (${prediction.matchup.home_league} vs ${prediction.matchup.away_league})`
-                : prediction.matchup.cross_league
-                  ? `${prediction.matchup.home_league} vs ${prediction.matchup.away_league} (Cross-League)`
-                  : `${leagueMeta.country} • ${leagueMeta.label}`}
+              {isDomesticCup && <Trophy className="h-3 w-3 shrink-0 text-amber-300" />}
+              <span>
+                {leagueMeta.isEuropean || isDomesticCup
+                  ? prediction.matchup.cross_league
+                    ? `${leagueMeta.country} • ${leagueMeta.label} (${prediction.matchup.home_league} vs ${prediction.matchup.away_league})`
+                    : `${leagueMeta.country} • ${leagueMeta.label}`
+                  : prediction.matchup.cross_league
+                    ? `${prediction.matchup.home_league} vs ${prediction.matchup.away_league} (Cross-League)`
+                    : `${leagueMeta.country} • ${leagueMeta.label}`}
+              </span>
             </span>
+
+            {prediction.matchup.cross_league && (
+              <span className="inline-flex items-center rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-200 sm:text-[11px]">
+                Cross-Tier: {prediction.matchup.home_league} vs {prediction.matchup.away_league}
+              </span>
+            )}
+
             {prediction.rivalry?.is_rivalry && (
               <span className="inline-flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 text-[11px] font-semibold text-orange-200 sm:text-xs">
                 <Flame className="h-3 w-3 text-orange-400" />
@@ -158,8 +264,18 @@ export function PredictionDashboard({
           <div className="flex min-w-0 flex-col items-center gap-1.5 text-center sm:flex-row sm:gap-2.5 sm:text-left">
             <TeamBadge name={selected.homeDisplayName} logoUrl={selected.homeLogo} size="lg" />
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-                Home
+              <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                  Home
+                </span>
+                {showTeamTierBadges && (
+                  <span
+                    title={`${homeLeagueMeta.country} • ${homeLeagueMeta.label}`}
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${homeLeagueMeta.badgeClass}`}
+                  >
+                    {prediction.matchup.home_league}
+                  </span>
+                )}
               </div>
               <h2 className="line-clamp-2 break-words text-sm font-extrabold leading-tight text-white sm:text-xl">
                 {selected.homeDisplayName}
@@ -185,8 +301,18 @@ export function PredictionDashboard({
           <div className="flex min-w-0 flex-col items-center gap-1.5 text-center sm:flex-row-reverse sm:gap-2.5 sm:text-right">
             <TeamBadge name={selected.awayDisplayName} logoUrl={selected.awayLogo} size="lg" />
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
-                Away
+              <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-end">
+                {showTeamTierBadges && (
+                  <span
+                    title={`${awayLeagueMeta.country} • ${awayLeagueMeta.label}`}
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${awayLeagueMeta.badgeClass}`}
+                  >
+                    {prediction.matchup.away_league}
+                  </span>
+                )}
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                  Away
+                </span>
               </div>
               <h2 className="line-clamp-2 break-words text-sm font-extrabold leading-tight text-white sm:text-xl">
                 {selected.awayDisplayName}
@@ -200,7 +326,18 @@ export function PredictionDashboard({
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {/* Domestic Cup 90-Minute Regulation & Rotation Banner */}
+        {isDomesticCup && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+            <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>
+              <strong className="font-semibold text-amber-100">Domestic Cup</strong> • 90-min
+              regulation time (mild rotation adjustment applied)
+            </span>
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:grid-cols-4">
           <div className="rounded-xl bg-pitch-950/80 p-3 ring-1 ring-slate-800/80">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <Target className="h-3.5 w-3.5 text-emerald-400" />

@@ -9,9 +9,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'PitchEdge Analytics — UEFA Real-Time Market Predictions',
+  title: 'PitchEdge Analytics — Real-Time Football Market Predictions',
   description:
-    'Upcoming UCL, UEL, UECL & Top 10 UEFA European fixtures with real-time Dixon-Coles and Negative Binomial Top 15 betting market probabilities.',
+    'Upcoming UEFA, Top 10, Sub-League & Domestic Cup fixtures (31 competitions) with real-time Dixon-Coles and Negative Binomial market probabilities.',
   icons: {
     icon: '/pitchedge-analytics.jpg',
     shortcut: '/pitchedge-analytics.jpg',
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'PitchEdge Analytics',
     description:
-      'Real-time Top 15 football betting market predictions across UEFA club competitions and Top 10 European leagues.',
+      'Real-time football betting market predictions across 31 competitions: UEFA, Top 10 leagues, 7 Sub-Leagues, and 11 Domestic Cups.',
     images: ['/pitchedge-analytics.jpg'],
   },
 };

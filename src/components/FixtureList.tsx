@@ -1,7 +1,20 @@
 'use client';
 
-import { AlertTriangle, ChevronRight, Clock, MapPin } from 'lucide-react';
-import { getLeagueMeta } from '@/lib/leagues';
+import {
+  AlertTriangle,
+  ChevronRight,
+  Clock,
+  Info,
+  Loader2,
+  MapPin,
+  Trophy,
+} from 'lucide-react';
+import {
+  getLeagueMeta,
+  isCupCompetition,
+  resolveCompetitionCategory,
+} from '@/lib/leagues';
+import { useSlowLoading } from '@/lib/useSlowLoading';
 import { SelectedMatchContext, UpcomingFixture } from '@/types/football';
 import { TeamBadge } from './TeamBadge';
 
@@ -42,9 +55,20 @@ export function FixtureList({
   selectedKey,
   onSelectFixture,
 }: FixtureListProps) {
+  const isSlowLoading = useSlowLoading(loading && fixtures.length === 0, 4000);
+
   if (loading && fixtures.length === 0) {
     return (
       <div className="space-y-3">
+        {isSlowLoading && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-400" />
+            <span>
+              <strong className="font-semibold">Waking prediction server...</strong> First load
+              after sleep can take up to 30 seconds.
+            </span>
+          </div>
+        )}
         {Array.from({ length: 6 }).map((_, idx) => (
           <div
             key={idx}
@@ -72,7 +96,7 @@ export function FixtureList({
       <div className="rounded-2xl bg-pitch-900/70 p-8 text-center ring-1 ring-slate-800">
         <p className="text-sm font-medium text-slate-300">No upcoming fixtures match this filter.</p>
         <p className="mt-1 text-xs text-slate-500">
-          Try widening the date window (14d), selecting All Top 10 leagues, or switching to Custom
+          Try widening the date window (14d), selecting All competitions, or switching to Custom
           Matchup.
         </p>
       </div>
@@ -104,9 +128,16 @@ export function FixtureList({
           <div className="space-y-2">
             {group.items.map((f) => {
               const league = getLeagueMeta(f.league_code);
+              const category = resolveCompetitionCategory(f);
+              const isCup = isCupCompetition(f.league_code, f.is_cup, f.is_european);
+              const isDomesticCup = category === 'domestic_cup';
               const key = `${f.espn_event_id}`;
               const isSelected = selectedKey === key;
               const bothMatched = f.home_team.db_matched && f.away_team.db_matched;
+
+              const unmatchedTeams: string[] = [];
+              if (!f.home_team.db_matched) unmatchedTeams.push(f.home_team.display_name);
+              if (!f.away_team.db_matched) unmatchedTeams.push(f.away_team.display_name);
 
               return (
                 <button
@@ -122,9 +153,13 @@ export function FixtureList({
                         awayDisplayName: f.away_team.display_name,
                         homeLogo: f.home_team.logo_url,
                         awayLogo: f.away_team.logo_url,
-                        leagueCode: f.is_european ? undefined : f.league_code,
-                        competitionCode: f.is_european ? f.league_code : undefined,
+                        leagueCode: isCup ? undefined : f.league_code,
+                        competitionCode: isCup ? f.league_code : undefined,
                         leagueName: league.label,
+                        category,
+                        isCup,
+                        isDomesticCup,
+                        unmatchedTeams: unmatchedTeams.length > 0 ? unmatchedTeams : undefined,
                         kickoffUtc: f.kickoff_utc,
                         venue: f.venue,
                         lastN: 40,
@@ -134,15 +169,22 @@ export function FixtureList({
                   }
                   className={`group w-full rounded-2xl p-3.5 text-left transition ${
                     isSelected
-                      ? 'bg-emerald-500/10 ring-2 ring-emerald-400/70'
-                      : 'bg-pitch-900/90 ring-1 ring-slate-800/90 hover:bg-pitch-800/90 hover:ring-slate-700'
+                      ? bothMatched
+                        ? 'bg-emerald-500/10 ring-2 ring-emerald-400/70'
+                        : 'bg-amber-500/10 ring-2 ring-amber-400/60'
+                      : bothMatched
+                        ? 'bg-pitch-900/90 ring-1 ring-slate-800/90 hover:bg-pitch-800/90 hover:ring-slate-700'
+                        : 'bg-pitch-900/55 opacity-80 ring-1 ring-slate-800/70 hover:bg-pitch-900/80 hover:opacity-95'
                   }`}
                 >
                   <div className="mb-2.5 flex items-center justify-between gap-2">
                     <span
-                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${league.badgeClass}`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${league.badgeClass}`}
                     >
-                      {league.country} • {league.label}
+                      {isDomesticCup && <Trophy className="h-2.5 w-2.5 shrink-0 text-amber-300" />}
+                      <span>
+                        {league.country} • {league.shortLabel}
+                      </span>
                     </span>
 
                     <div className="flex items-center gap-2 text-[11px] text-slate-400">
@@ -168,7 +210,11 @@ export function FixtureList({
                           logoUrl={f.home_team.logo_url}
                           size="sm"
                         />
-                        <span className="truncate text-sm font-semibold text-slate-100">
+                        <span
+                          className={`truncate text-sm font-semibold ${
+                            f.home_team.db_matched ? 'text-slate-100' : 'text-slate-400'
+                          }`}
+                        >
                           {f.home_team.display_name}
                         </span>
                         <span className="text-[10px] font-medium uppercase text-slate-500">H</span>
@@ -180,7 +226,11 @@ export function FixtureList({
                           logoUrl={f.away_team.logo_url}
                           size="sm"
                         />
-                        <span className="truncate text-sm font-semibold text-slate-100">
+                        <span
+                          className={`truncate text-sm font-semibold ${
+                            f.away_team.db_matched ? 'text-slate-100' : 'text-slate-400'
+                          }`}
+                        >
                           {f.away_team.display_name}
                         </span>
                         <span className="text-[10px] font-medium uppercase text-slate-500">A</span>
@@ -188,27 +238,32 @@ export function FixtureList({
                     </div>
 
                     <div className="flex flex-col items-end gap-1.5">
-                      <ChevronRight
-                        className={`h-4 w-4 transition ${
-                          isSelected
-                            ? 'translate-x-0.5 text-emerald-400'
-                            : 'text-slate-600 group-hover:translate-x-0.5 group-hover:text-slate-300'
-                        }`}
-                      />
-                      {!bothMatched && (
-                        <span
-                          title={
-                            f.is_european
-                              ? 'One or both clubs are outside the Top 10 UEFA domestic database'
-                              : 'One or both teams were not matched in historical DB'
-                          }
-                          className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
-                        >
-                          {f.is_european ? 'Outside Top 10' : 'New team'}
-                        </span>
+                      {bothMatched ? (
+                        <ChevronRight
+                          className={`h-4 w-4 transition ${
+                            isSelected
+                              ? 'translate-x-0.5 text-emerald-400'
+                              : 'text-slate-600 group-hover:translate-x-0.5 group-hover:text-slate-300'
+                          }`}
+                        />
+                      ) : (
+                        <Info className="h-4 w-4 text-amber-400/75" />
                       )}
                     </div>
                   </div>
+
+                  {!bothMatched && (
+                    <div className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-300">
+                      <Info className="h-3 w-3 shrink-0 text-amber-400" />
+                      <span className="truncate">
+                        {isDomesticCup
+                          ? 'Lower-tier opponent — no DB history'
+                          : category === 'uefa'
+                            ? 'Outside tracked leagues — no DB history'
+                            : 'No DB history for one or both teams'}
+                      </span>
+                    </div>
+                  )}
 
                   {f.venue && (
                     <div className="mt-2.5 flex items-center gap-1 truncate border-t border-slate-800/80 pt-2 text-[11px] text-slate-500">

@@ -1,9 +1,23 @@
 'use client';
 
-import { AlertTriangle, ChevronRight, Clock, Flame, RefreshCw, Trophy } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronRight,
+  Clock,
+  Flame,
+  Loader2,
+  RefreshCw,
+  Trophy,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { getDailyTopPicks } from '@/lib/api';
-import { getLeagueMeta } from '@/lib/leagues';
+import {
+  CategoryFilterValue,
+  getLeagueMeta,
+  isCupCompetition,
+  resolveCompetitionCategory,
+} from '@/lib/leagues';
+import { useSlowLoading } from '@/lib/useSlowLoading';
 import {
   DailyTopResponse,
   MarketGroupKey,
@@ -15,6 +29,30 @@ interface DailyTopPicksViewProps {
   selectedKey: string | null;
   onSelectPick: (ctx: SelectedMatchContext, key: string) => void;
 }
+
+const DAILY_CATEGORY_FILTERS: Array<{
+  key: CategoryFilterValue;
+  label: string;
+  activeClass: string;
+}> = [
+  { key: 'ALL', label: 'All', activeClass: 'bg-emerald-500 text-slate-950 font-semibold' },
+  {
+    key: 'top_league',
+    label: 'Top 10',
+    activeClass: 'bg-emerald-500 text-slate-950 font-semibold',
+  },
+  {
+    key: 'sub_league',
+    label: 'Sub-Leagues',
+    activeClass: 'bg-sky-500 text-slate-950 font-semibold',
+  },
+  {
+    key: 'domestic_cup',
+    label: 'Domestic Cups',
+    activeClass: 'bg-amber-500 text-slate-950 font-semibold',
+  },
+  { key: 'uefa', label: 'UEFA', activeClass: 'bg-indigo-500 text-white font-semibold' },
+];
 
 const MARKET_FILTERS: Array<{ key: 'ALL' | MarketGroupKey; label: string }> = [
   { key: 'ALL', label: 'All 7 Markets' },
@@ -46,11 +84,14 @@ function formatLocalTime(iso: string): string {
 export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksViewProps) {
   const [days, setDays] = useState(7);
   const [mode, setMode] = useState<'actionable' | 'raw'>('actionable');
+  const [category, setCategory] = useState<CategoryFilterValue>('ALL');
   const [market, setMarket] = useState<'ALL' | MarketGroupKey>('ALL');
   const [data, setData] = useState<DailyTopResponse | null>(null);
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const isSlowLoading = useSlowLoading(loading, 4000);
 
   const loadDailyTop = useCallback(
     async (fresh = false) => {
@@ -62,6 +103,7 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
           limit: 10,
           mode,
           market,
+          category,
           fresh,
         });
         setData(res);
@@ -75,7 +117,7 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
         setLoading(false);
       }
     },
-    [days, mode, market],
+    [days, mode, market, category],
   );
 
   useEffect(() => {
@@ -94,7 +136,7 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
             <div>
               <h2 className="text-sm font-bold text-white">Daily Top 10 Picks</h2>
               <p className="text-[11px] text-slate-400">
-                Most probable market per match across UEFA &amp; Top 10 leagues
+                Most probable market per match across UEFA, Top 10, Sub-Leagues &amp; Cups
               </p>
             </div>
           </div>
@@ -153,8 +195,34 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
           </div>
         </div>
 
-        {/* Market Filter Pills */}
+        {/* Competition Category Filter Pills */}
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+          {DAILY_CATEGORY_FILTERS.map((cf) => {
+            const active = category === cf.key;
+            return (
+              <button
+                key={cf.key}
+                type="button"
+                onClick={() => setCategory(cf.key)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] transition ${
+                  active
+                    ? cf.activeClass
+                    : 'bg-pitch-950 font-medium text-slate-300 ring-1 ring-slate-800 hover:text-white'
+                }`}
+              >
+                {cf.key === 'domestic_cup' && (
+                  <Trophy
+                    className={`h-3 w-3 ${active ? 'text-slate-950' : 'text-amber-400'}`}
+                  />
+                )}
+                {cf.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Market Filter Pills */}
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-t border-slate-800/70 pt-2 pb-0.5">
           {MARKET_FILTERS.map((mf) => (
             <button
               key={mf.key}
@@ -202,7 +270,13 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
       {loading && (
         <div className="space-y-2.5">
           <div className="rounded-xl bg-pitch-900/80 px-4 py-3 text-xs text-slate-300 ring-1 ring-slate-800">
-            Scanning upcoming matches and fitting league models in real time...
+            <div>Scanning upcoming matches and fitting league models in real time...</div>
+            {isSlowLoading && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-amber-300">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>Waking prediction server — first scan after sleep may take ~30s</span>
+              </div>
+            )}
           </div>
           {Array.from({ length: 5 }).map((_, i) => (
             <div
@@ -227,7 +301,7 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
       {/* Empty State */}
       {!loading && !error && (!currentDay || currentDay.top_picks.length === 0) && (
         <div className="rounded-2xl bg-pitch-900/70 p-6 text-center text-xs text-slate-400 ring-1 ring-slate-800">
-          No DB-matched upcoming fixtures found in this {days}-day window.
+          No DB-matched upcoming fixtures found for this filter in the {days}-day window.
         </div>
       )}
 
@@ -248,6 +322,13 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
 
           {currentDay.top_picks.map((pick) => {
             const league = getLeagueMeta(pick.league_code);
+            const pickCategory = resolveCompetitionCategory(pick);
+            const isCup = isCupCompetition(pick.league_code, pick.is_cup, pick.is_european);
+            const isDomesticCup = pickCategory === 'domestic_cup';
+            const isCrossTier =
+              Boolean(pick.home_team.domestic_league) &&
+              Boolean(pick.away_team.domestic_league) &&
+              pick.home_team.domestic_league !== pick.away_team.domestic_league;
             const key = `daily:${pick.espn_event_id}`;
             const isSelected = selectedKey === key;
 
@@ -265,9 +346,12 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
                       awayDisplayName: pick.away_team.display_name,
                       homeLogo: pick.home_team.logo_url,
                       awayLogo: pick.away_team.logo_url,
-                      leagueCode: pick.is_european ? undefined : pick.league_code,
-                      competitionCode: pick.is_european ? pick.league_code : undefined,
+                      leagueCode: isCup ? undefined : pick.league_code,
+                      competitionCode: isCup ? pick.league_code : undefined,
                       leagueName: league.label,
+                      category: pickCategory,
+                      isCup,
+                      isDomesticCup,
                       kickoffUtc: pick.kickoff_utc,
                       venue: pick.venue,
                       lastN: 40,
@@ -282,7 +366,7 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
                         pick.rank <= 3
@@ -293,10 +377,16 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
                       #{pick.rank}
                     </span>
                     <span
-                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${league.badgeClass}`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${league.badgeClass}`}
                     >
-                      {league.country} • {league.label}
+                      {isDomesticCup && <Trophy className="h-2.5 w-2.5 text-amber-300" />}
+                      {league.country} • {league.shortLabel}
                     </span>
+                    {isCrossTier && (
+                      <span className="rounded border border-sky-400/30 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                        {pick.home_team.domestic_league} vs {pick.away_team.domestic_league}
+                      </span>
+                    )}
                     {pick.rivalry_name && (
                       <span
                         title={pick.rivalry_name}
@@ -308,13 +398,13 @@ export function DailyTopPicksView({ selectedKey, onSelectPick }: DailyTopPicksVi
                     )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-slate-400">
                     <Clock className="h-3 w-3 text-slate-500" />
                     {formatLocalTime(pick.kickoff_utc)}
                   </span>
                 </div>
 
-                {/* Teams (2-line readable stack on mobile, compact row on desktop) */}
+                {/* Teams */}
                 <div className="mt-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">

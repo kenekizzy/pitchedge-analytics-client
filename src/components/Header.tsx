@@ -31,10 +31,10 @@ export function Header({ mode, onModeChange, health, healthStatus }: HeaderProps
               PitchEdge Analytics
             </h1>
             <p className="hidden truncate text-xs text-slate-400 sm:block">
-              UCL / UEL / UECL &amp; Top 10 UEFA Leagues • Real-Time Market Probabilities
+              31 Competitions: UEFA, Top 10, Sub-Leagues &amp; Domestic Cups • Live Probabilities
             </p>
             <p className="truncate text-[11px] text-slate-400 sm:hidden">
-              UEFA &amp; Top 10 Live Predictions
+              31 Leagues &amp; Cups Live Predictions
             </p>
           </div>
         </div>
